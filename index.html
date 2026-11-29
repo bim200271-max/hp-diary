@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Дневник давления</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#ff6a88">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Давление">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 40px 15px;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+      display: flex; justify-content: center; align-items: flex-start;
+    }
+    .app { width: 100%; max-width: 760px; background: #fff; border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.3); overflow: hidden; }
+    header {
+      background: linear-gradient(90deg, #ff6a88, #ff99ac 40%, #ffb86c); color: #fff; padding: 25px 30px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 28px; text-shadow: 0 2px 4px rgba(0,0,0,.2); }
+    #clock { font-size: 22px; font-weight: bold; background: rgba(255,255,255,.25); padding: 8px 16px; border-radius: 30px; }
+    .content { padding: 25px 30px; }
+    .form { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: flex-end; }
+    .field { flex: 1; min-width: 130px; }
+    label { display: block; font-size: 13px; font-weight: bold; color: #666; margin-bottom: 5px; }
+    input {
+      width: 100%; padding: 12px 14px; border: 2px solid #e0e0f0; border-radius: 12px;
+      font-size: 18px; outline: none; transition: .2s;
+    }
+    input:focus { border-color: #764ba2; box-shadow: 0 0 0 3px rgba(118,75,162,.2); }
+    button {
+      border: none; border-radius: 12px; padding: 14px 22px; font-size: 16px; font-weight: bold;
+      color: #fff; cursor: pointer; transition: .2s;
+    }
+    button:hover { transform: translateY(-2px); filter: brightness(1.1); }
+    #addBtn { background: linear-gradient(90deg, #667eea, #764ba2); }
+    .error { color: #e74c3c; font-size: 14px; min-height: 20px; margin-bottom: 10px; }
+    .stats { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .stat { flex: 1; min-width: 120px; text-align: center; padding: 12px; border-radius: 14px; color: #fff; }
+    .stat b { display: block; font-size: 24px; }
+    .stat span { font-size: 12px; opacity: .9; }
+    .s1 { background: linear-gradient(135deg, #ff6a88, #ff99ac); }
+    .s2 { background: linear-gradient(135deg, #667eea, #764ba2); }
+    .s3 { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex; align-items: center; gap: 14px; padding: 14px; margin-bottom: 12px;
+      border-radius: 14px; border-left: 6px solid #2ecc71; background: #f1fbf5; box-shadow: 0 2px 6px rgba(0,0,0,.08);
+    }
+    li.mid { border-left-color: #f1c40f; background: #fffbea; }
+    li.high { border-left-color: #e74c3c; background: #fff2f1; }
+    .bp { font-size: 26px; font-weight: bold; color: #333; white-space: nowrap; }
+    .bp small { font-size: 13px; color: #888; font-weight: normal; }
+    .pulse { font-size: 18px; color: #e74c3c; white-space: nowrap; }
+    .info { flex: 1; font-size: 13px; color: #888; }
+    .info div { font-size: 15px; font-weight: bold; color: #555; }
+    .del { background: linear-gradient(90deg, #ff5f6d, #ffc371); padding: 10px 14px; }
+    .empty { text-align: center; color: #aaa; padding: 20px; }
+    .note { font-size: 12px; color: #aaa; text-align: center; margin-top: 15px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>❤️ Дневник давления</h1>
+      <div id="clock"></div>
+    </header>
+    <div class="content">
+      <div class="form">
+        <div class="field"><label>Систолическое (верхнее)</label><input id="sys" type="number" placeholder="120"></div>
+        <div class="field"><label>Диастолическое (нижнее)</label><input id="dia" type="number" placeholder="80"></div>
+        <div class="field"><label>Пульс (уд/мин)</label><input id="pulse" type="number" placeholder="70"></div>
+        <div class="field" style="flex:2; min-width:200px"><label>Примечание</label><input id="note" type="text" placeholder="Например: после кофе, самочувствие..." style="font-size:15px"></div>
+        <button id="addBtn">Записать</button>
+      </div>
+      <div class="error" id="error"></div>
+      <div class="stats" id="stats"></div>
+      <div id="chartBox" style="display:none; margin-bottom:20px;">
+        <canvas id="chart" width="700" height="240" style="width:100%; background:#faf9ff; border-radius:14px; border:2px solid #e0e0f0;"></canvas>
+        <div style="font-size:13px; text-align:center; margin-top:6px;">
+          <span style="color:#e74c3c">● Верхнее</span> &nbsp; <span style="color:#3498db">● Нижнее</span> &nbsp; <span style="color:#2ecc71">● Пульс</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
+        <button id="csvBtn" style="background:linear-gradient(90deg,#3498db,#2980b9)">⬇ Скачать данные (CSV)</button>
+        <button id="clearBtn" style="background:linear-gradient(90deg,#95a5a6,#7f8c8d)">🗑 Очистить всё</button>
+      </div>
+      <ul id="list"></ul>
+      <div class="note">Приложение учебное и не заменяет консультацию врача.</div>
+    </div>
+  </div>
+
+  <script>
+    // Измерения хранятся в браузере (localStorage)
+    let records = JSON.parse(localStorage.getItem('bp_records') || '[]');
+
+    const sys = document.getElementById('sys');
+    const dia = document.getElementById('dia');
+    const pulse = document.getElementById('pulse');
+    const list = document.getElementById('list');
+    const errorBox = document.getElementById('error');
+
+    const note = document.getElementById('note');
+
+    function save() { localStorage.setItem('bp_records', JSON.stringify(records)); }
+
+    // Время записывается автоматически в момент нажатия «Записать»
+    function setNow() { note.value = ''; }
+    setNow();
+
+    // Текст времени записи (поддержка старых записей)
+    function fmt(r) { return r.ts ? new Date(r.ts).toLocaleString('ru-RU') : (r.time || ''); }
+    // Экранирование текста заметки
+    function esc(t) { return t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+    // График последних 20 измерений
+    function drawChart() {
+      const box = document.getElementById('chartBox');
+      if (records.length < 2) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      const c = document.getElementById('chart'), g = c.getContext('2d');
+      const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 25;
+      g.clearRect(0, 0, W, H);
+      const data = records.slice(-20);
+      const min = 40, max = 200;
+      const x = i => padL + i * (W - padL - padR) / (data.length - 1);
+      const y = v => H - padB - (v - min) / (max - min) * (H - padT - padB);
+      g.font = '12px Arial'; g.fillStyle = '#999'; g.strokeStyle = '#eee';
+      for (let v = 40; v <= 200; v += 40) {
+        g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke();
+        g.fillText(v, 8, y(v) + 4);
+      }
+      [['sys', '#e74c3c'], ['dia', '#3498db'], ['pulse', '#2ecc71']].forEach(([key, color]) => {
+        g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 3;
+        g.beginPath();
+        data.forEach((r, i) => i ? g.lineTo(x(i), y(r[key])) : g.moveTo(x(i), y(r[key])));
+        g.stroke();
+        data.forEach((r, i) => { g.beginPath(); g.arc(x(i), y(r[key]), 4, 0, 7); g.fill(); });
+      });
+    }
+
+    // Скачивание данных в CSV (открывается в Excel)
+    document.getElementById('csvBtn').onclick = () => {
+      if (!records.length) { alert('Нет данных для скачивания'); return; }
+      const rows = ['Дата и время;Систолическое;Диастолическое;Пульс;Заметка'];
+      records.forEach(r => rows.push(`${fmt(r)};${r.sys};${r.dia};${r.pulse};"${(r.note || '').replace(/"/g, '""')}"`));
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'davlenie.csv';
+      a.click();
+    };
+
+    // Очистка всех записей
+    document.getElementById('clearBtn').onclick = () => {
+      if (records.length && confirm('Удалить все измерения?')) { records = []; save(); render(); }
+    };
+
+    // Оценка давления: ok / mid / high
+    function level(s, d) {
+      if (s > 130 || d >= 90) return ['high', 'Повышенное'];
+      return ['', 'Норма'];
+    }
+
+    function renderStats() {
+      const box = document.getElementById('stats');
+      if (!records.length) { box.innerHTML = ''; return; }
+      const avg = key => Math.round(records.reduce((a, r) => a + r[key], 0) / records.length);
+      box.innerHTML = `
+        <div class="stat s1"><b>${avg('sys')}/${avg('dia')}</b><span>среднее давление</span></div>
+        <div class="stat s2"><b>${avg('pulse')}</b><span>средний пульс</span></div>
+        <div class="stat s3"><b>${records.length}</b><span>измерений</span></div>`;
+    }
+
+    function render() {
+      list.innerHTML = '';
+      renderStats();
+      drawChart();
+      if (!records.length) {
+        list.innerHTML = '<div class="empty">Измерений пока нет — добавьте первое ✨</div>';
+        return;
+      }
+      // новые записи сверху
+      [...records].reverse().forEach((r, k) => {
+        const index = records.length - 1 - k;
+        const [cls, label] = level(r.sys, r.dia);
+        const li = document.createElement('li');
+        if (cls) li.classList.add(cls);
+        li.innerHTML = `
+          <div class="bp">${r.sys}/${r.dia} <small>мм рт. ст.</small></div>
+          <div class="pulse">💓 ${r.pulse}</div>
+          <div class="info" style="flex:0 0 150px"><div>${label}</div>${fmt(r)}</div>
+          <div class="info" style="flex:1; text-align:right; color:#764ba2; font-style:italic; font-size:14px">${r.note ? '📝 ' + esc(r.note) : ''}</div>
+          <button class="edit" title="Изменить заметку" style="background:linear-gradient(90deg,#667eea,#764ba2);padding:10px 14px">✏</button>
+          <button class="del">✖</button>`;
+        li.querySelector('.edit').onclick = () => {
+          const t = prompt('Заметка к записи:', r.note || '');
+          if (t !== null) { r.note = t.trim(); save(); render(); }
+        };
+        li.querySelector('.del').onclick = () => { records.splice(index, 1); save(); render(); };
+        list.appendChild(li);
+      });
+    }
+
+    function addRecord() {
+      const s = Number(sys.value), d = Number(dia.value), p = Number(pulse.value);
+      if (!s || !d || !p) { errorBox.textContent = 'Заполните все три поля.'; return; }
+      if (s < 50 || s > 260 || d < 30 || d > 160 || p < 20 || p > 250) {
+        errorBox.textContent = 'Проверьте значения: они выглядят нереалистично.'; return;
+      }
+      if (s <= d) { errorBox.textContent = 'Систолическое должно быть больше диастолического.'; return; }
+      errorBox.textContent = '';
+      const ts = Date.now();
+      records.push({ sys: s, dia: d, pulse: p, ts, note: note.value.trim() });
+      records.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      sys.value = dia.value = pulse.value = '';
+      setNow();
+      sys.focus();
+      save();
+      render();
+    }
+
+    document.getElementById('addBtn').onclick = addRecord;
+    records.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    [sys, dia, pulse, note].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') addRecord(); }));
+
+    function updateClock() {
+      document.getElementById('clock').textContent = '🕒 ' + new Date().toLocaleTimeString('ru-RU');
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    render();
+
+    // Регистрация service worker (работает при открытии по https, например на GitHub Pages)
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
+</body>
+</html>
