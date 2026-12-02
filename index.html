@@ -93,7 +93,7 @@
       .stats { gap: 8px; }
       .stat { min-width: 90px; padding: 10px 6px; }
       .stat b { font-size: 20px; }
-      #csvBtn, #clearBtn { flex: 1 1 100%; }
+      #csvBtn, #importBtn, #clearBtn { flex: 1 1 100%; }
       li { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
       .bp { font-size: 22px; }
       li .info { flex: 1 1 100% !important; text-align: left !important; }
@@ -108,7 +108,7 @@
 <body>
   <div class="app">
     <header>
-      <h1>❤️ Дневник давления BORIS</h1>
+      <h1>❤️ Дневник давления</h1>
       <div style="display:flex; gap:10px; align-items:center;">
         <div id="clock"></div>
         <button id="themeBtn" title="Сменить тему">🌙</button>
@@ -139,6 +139,8 @@
       </div>
       <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
         <button id="csvBtn" style="background:linear-gradient(90deg,#3498db,#2980b9)">⬇ Скачать данные (CSV)</button>
+        <button id="importBtn" style="background:linear-gradient(90deg,#2ecc71,#27ae60)">⬆ Импорт (XLS, XLSX, CSV)</button>
+        <input type="file" id="importFile" accept=".xls,.xlsx,.csv,.txt" style="display:none">
         <button id="clearBtn" style="background:linear-gradient(90deg,#95a5a6,#7f8c8d)">🗑 Очистить всё</button>
       </div>
       <ul id="list"></ul>
@@ -246,6 +248,93 @@
       a.href = URL.createObjectURL(blob);
       a.download = 'davlenie.csv';
       a.click();
+    };
+
+    // ---------- Импорт данных (XLS / XLSX / CSV) ----------
+    // Ожидаемые столбцы: Дата и время; Систолическое; Диастолическое; Пульс; Заметка
+    function parseCSV(text) {
+      text = text.replace(/^\uFEFF/, '');
+      const first = text.split(/\r?\n/)[0] || '';
+      const delim = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+      const rows = []; let row = [], cell = '', q = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) {
+          if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+          else cell += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === delim) { row.push(cell); cell = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          row.push(cell); cell = ''; rows.push(row); row = [];
+        } else cell += ch;
+      }
+      if (cell || row.length) { row.push(cell); rows.push(row); }
+      return rows;
+    }
+
+    function parseDate(v) {
+      if (v instanceof Date) return isNaN(v) ? null : v.getTime();
+      if (typeof v === 'number') return v > 20000 ? Math.round((v - 25569) * 86400000) + new Date().getTimezoneOffset() * 60000 : null;
+      const s = String(v || '').trim();
+      let m = s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})[,\s]*(?:(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) {
+        const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+        return new Date(y, m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+      }
+      m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T\s]*(?:(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+      return null;
+    }
+
+    function loadSheetJS() {
+      return new Promise((res, rej) => {
+        if (window.XLSX) return res();
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        s.onload = res;
+        s.onerror = () => rej(new Error('Для чтения XLS/XLSX нужен интернет. Сохраните файл как CSV или подключитесь к сети.'));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function readRows(file) {
+      if (/\.(xls|xlsx)$/i.test(file.name)) {
+        await loadSheetJS();
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+        return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+      }
+      return parseCSV(await file.text());
+    }
+
+    function importRows(rows) {
+      let added = 0, skipped = 0, dup = 0;
+      const seen = new Set(records.map(r => `${r.ts}|${r.sys}|${r.dia}|${r.pulse}`));
+      rows.forEach(r => {
+        if (!r || r.length < 4) return;
+        const ts = parseDate(r[0]);
+        const s = Number(String(r[1]).replace(',', '.')), d = Number(String(r[2]).replace(',', '.')), p = Number(String(r[3]).replace(',', '.'));
+        if (ts === null) { if (String(r[0]).trim()) skipped++; return; } // заголовок или мусор
+        if (!s || !d || !p || s < 50 || s > 260 || d < 30 || d > 160 || p < 20 || p > 250 || s <= d) { skipped++; return; }
+        const key = `${ts}|${s}|${d}|${p}`;
+        if (seen.has(key)) { dup++; return; }
+        seen.add(key);
+        records.push({ sys: s, dia: d, pulse: p, ts, note: String(r[4] == null ? '' : r[4]).trim() });
+        added++;
+      });
+      records.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      save(); render();
+      alert(`Импорт завершён.\nДобавлено: ${added}\nДубликатов пропущено: ${dup}\nСтрок с ошибками: ${skipped}`);
+    }
+
+    const importFile = document.getElementById('importFile');
+    document.getElementById('importBtn').onclick = () => importFile.click();
+    importFile.onchange = async () => {
+      const f = importFile.files[0];
+      importFile.value = '';
+      if (!f) return;
+      try { importRows(await readRows(f)); }
+      catch (e) { alert('Не удалось прочитать файл: ' + e.message); }
     };
 
     // Очистка всех записей
