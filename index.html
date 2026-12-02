@@ -63,6 +63,11 @@
     .empty { text-align: center; color: #aaa; padding: 20px; }
     .note { font-size: 12px; color: #aaa; text-align: center; margin-top: 15px; }
     #themeBtn { background: rgba(255,255,255,.25); padding: 8px 14px; font-size: 20px; border-radius: 30px; }
+    #chart, #delta { cursor: zoom-in; }
+    #fs { background: #fff; color: #333; }
+    #fsCanvas { background: #faf9ff; border: 2px solid #e0e0f0; }
+    body.dark #fs { background: #1e1f2e; color: #eee; }
+    body.dark #fsCanvas { background: #252638; border-color: #3d3e55; }
     /* Тёмная тема */
     body.dark { background: linear-gradient(135deg, #1a1b2e 0%, #2a1f3d 50%, #3a2547 100%); }
     body.dark .app { background: #1e1f2e; box-shadow: 0 20px 50px rgba(0,0,0,.6); }
@@ -156,6 +161,15 @@
     </div>
   </div>
 
+  <div id="fs" style="display:none; position:fixed; inset:0; z-index:1000; flex-direction:column; align-items:center; padding:12px;">
+    <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <b id="fsTitle" style="font-size:18px"></b>
+      <button id="fsClose" style="background:linear-gradient(90deg,#ff5f6d,#ffc371); padding:10px 16px">✖ Закрыть</button>
+    </div>
+    <div id="fsLegend" style="font-size:15px; margin:6px 0;"></div>
+    <canvas id="fsCanvas" style="border-radius:14px; cursor:zoom-out;"></canvas>
+  </div>
+
   <script>
     // Измерения хранятся в браузере (localStorage)
     let records = JSON.parse(localStorage.getItem('bp_records') || '[]');
@@ -207,9 +221,6 @@
       const box = document.getElementById('chartBox');
       if (records.length < 2) { box.style.display = 'none'; return; }
       box.style.display = 'block';
-      const c = document.getElementById('chart'), g = c.getContext('2d');
-      const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 25;
-      g.clearRect(0, 0, W, H);
       const data = periodData(30);
       // Средние значения по точкам графика
       const av = k => Math.round(data.reduce((a, r) => a + r[k], 0) / data.length);
@@ -218,20 +229,39 @@
         card('#e74c3c', `Верхнее, среднее за 30 дн. (${data.length} изм.)`, av('sys')) +
         card('#3498db', 'Нижнее, среднее', av('dia')) +
         card('#2ecc71', 'Пульс, среднее', av('pulse'));
+      paintChart(document.getElementById('chart'), 1);
+    }
+
+    // Рисование графика на заданном canvas; k — масштаб шрифта и линий
+    function paintChart(c, k) {
+      const g = c.getContext('2d'), dark = document.body.classList.contains('dark');
+      const W = c.width, H = c.height, padL = 40 * k, padR = 15 * k, padT = 15 * k, padB = 28 * k;
+      g.clearRect(0, 0, W, H);
+      const data = periodData(30);
       const min = 40, max = 200;
       const x = i => padL + i * (W - padL - padR) / (data.length - 1);
       const y = v => H - padB - (v - min) / (max - min) * (H - padT - padB);
-      g.font = '12px Arial'; g.fillStyle = '#999'; g.strokeStyle = document.body.classList.contains('dark') ? '#3d3e55' : '#eee';
+      g.font = 12 * k + 'px Arial'; g.fillStyle = '#999'; g.strokeStyle = dark ? '#3d3e55' : '#eee'; g.lineWidth = 1;
       for (let v = 40; v <= 200; v += 40) {
         g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke();
-        g.fillText(v, 8, y(v) + 4);
+        g.fillText(v, 8 * k, y(v) + 4 * k);
       }
+      // подписи дат по оси X
+      const ticks = Math.min(data.length, Math.max(2, Math.floor((W - padL) / (90 * k))));
+      g.textAlign = 'center';
+      for (let t = 0; t < ticks; t++) {
+        const i = Math.round(t * (data.length - 1) / (ticks - 1));
+        const dt = data[i].ts ? new Date(data[i].ts) : null;
+        if (dt) g.fillText(dt.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }), x(i), H - 8 * k);
+      }
+      g.textAlign = 'start';
       [['sys', '#e74c3c'], ['dia', '#3498db'], ['pulse', '#2ecc71']].forEach(([key, color]) => {
-        g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 3;
+        g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 3 * k;
         g.beginPath();
         data.forEach((r, i) => i ? g.lineTo(x(i), y(r[key])) : g.moveTo(x(i), y(r[key])));
         g.stroke();
-        data.forEach((r, i) => { g.beginPath(); g.arc(x(i), y(r[key]), 4, 0, 7); g.fill(); });
+        const rad = (data.length > 60 ? 2 : 4) * k;
+        data.forEach((r, i) => { g.beginPath(); g.arc(x(i), y(r[key]), rad, 0, 7); g.fill(); });
       });
     }
 
@@ -240,16 +270,20 @@
       const box = document.getElementById('deltaBox');
       if (records.length < 2) { box.style.display = 'none'; return; }
       box.style.display = 'block';
-      const c = document.getElementById('delta'), g = c.getContext('2d');
-      const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 15;
+      paintDelta(document.getElementById('delta'), 1);
+    }
+
+    function paintDelta(c, k) {
+      const g = c.getContext('2d');
+      const W = c.width, H = c.height, padL = 40 * k, padR = 15 * k, padT = 15 * k, padB = 15 * k;
       g.clearRect(0, 0, W, H);
       const data = periodData(30);
       const d = data.slice(1).map((r, i) => ({ sys: r.sys - data[i].sys, dia: r.dia - data[i].dia }));
       const m = Math.max(10, ...d.map(v => Math.max(Math.abs(v.sys), Math.abs(v.dia))));
       const y = v => padT + (m - v) / (2 * m) * (H - padT - padB);
-      g.font = '12px Arial'; g.fillStyle = '#999'; g.strokeStyle = '#ddd'; g.lineWidth = 1;
-      [m, 0, -m].forEach(v => { g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke(); g.fillText((v > 0 ? '+' : '') + v, 4, y(v) + 4); });
-      const slot = (W - padL - padR) / d.length, bw = Math.min(18, slot / 2 - 2);
+      g.font = 12 * k + 'px Arial'; g.fillStyle = '#999'; g.strokeStyle = '#ddd'; g.lineWidth = 1;
+      [m, 0, -m].forEach(v => { g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke(); g.fillText((v > 0 ? '+' : '') + v, 4 * k, y(v) + 4 * k); });
+      const slot = (W - padL - padR) / d.length, bw = Math.min(18 * k, slot / 2 - 1);
       d.forEach((v, i) => {
         const cx = padL + slot * (i + .5);
         [['sys', '#e74c3c', -bw], ['dia', '#3498db', 0]].forEach(([k, col, off]) => {
@@ -259,6 +293,33 @@
         });
       });
     }
+
+    // ---------- График на весь экран ----------
+    const fs = document.getElementById('fs'), fsCanvas = document.getElementById('fsCanvas');
+    let fsKind = null;
+    function paintFs() {
+      if (!fsKind) return;
+      fsCanvas.width = fs.clientWidth - 24;
+      fsCanvas.height = fs.clientHeight - 120;
+      const k = Math.max(1, Math.min(2, fsCanvas.width / 600));
+      (fsKind === 'chart' ? paintChart : paintDelta)(fsCanvas, k);
+    }
+    function openFs(kind) {
+      fsKind = kind;
+      document.getElementById('fsTitle').textContent = kind === 'chart' ? 'График давления и пульса, 30 дней' : 'Изменение к предыдущему измерению';
+      document.getElementById('fsLegend').innerHTML = kind === 'chart'
+        ? '<span style="color:#e74c3c">● Верхнее</span> &nbsp; <span style="color:#3498db">● Нижнее</span> &nbsp; <span style="color:#2ecc71">● Пульс</span>'
+        : '<span style="color:#e74c3c">■ Верхнее</span> &nbsp; <span style="color:#3498db">■ Нижнее</span>';
+      fs.style.display = 'flex';
+      paintFs();
+    }
+    function closeFs() { fsKind = null; fs.style.display = 'none'; }
+    document.getElementById('chart').onclick = () => openFs('chart');
+    document.getElementById('delta').onclick = () => openFs('delta');
+    document.getElementById('fsClose').onclick = closeFs;
+    fsCanvas.onclick = closeFs;
+    addEventListener('keydown', e => { if (e.key === 'Escape') closeFs(); });
+    addEventListener('resize', paintFs);
 
     // Скачивание данных в CSV (открывается в Excel)
     document.getElementById('csvBtn').onclick = () => {
