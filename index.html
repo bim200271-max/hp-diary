@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Дневник давления</title>
+  <title>Дневник давления БОРИС</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#ff6a88">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -109,7 +109,7 @@
 <body>
   <div class="app">
     <header>
-      <h1>❤️ Дневник давления</h1>
+      <h1>❤️ Дневник давления БОРИС</h1>
       <div style="display:flex; gap:10px; align-items:center;">
         <div id="clock"></div>
         <button id="themeBtn" title="Сменить тему">🌙</button>
@@ -195,7 +195,14 @@
     // Экранирование текста заметки
     function esc(t) { return t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
-    // График последних 20 измерений
+    // Записи за последние N дней (от самой свежей записи); минимум 2 точки для графика
+    function periodData(days) {
+      const last = records[records.length - 1].ts || 0;
+      const d = records.filter(r => (r.ts || 0) >= last - days * 86400000);
+      return d.length >= 2 ? d : records.slice(-2);
+    }
+
+    // График последних 30 дней
     function drawChart() {
       const box = document.getElementById('chartBox');
       if (records.length < 2) { box.style.display = 'none'; return; }
@@ -203,12 +210,12 @@
       const c = document.getElementById('chart'), g = c.getContext('2d');
       const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 25;
       g.clearRect(0, 0, W, H);
-      const data = records.slice(-20);
+      const data = periodData(30);
       // Средние значения по точкам графика
       const av = k => Math.round(data.reduce((a, r) => a + r[k], 0) / data.length);
       const card = (color, label, val) => `<div style="flex:1; min-width:110px; text-align:center; padding:10px; border-radius:12px; border:2px solid ${color}; background:${document.body.classList.contains('dark') ? '#252638' : '#fff'}"><div style="font-size:12px; color:#888">${label}</div><b style="font-size:24px; color:${color}">${val}</b></div>`;
       document.getElementById('chartAvg').innerHTML =
-        card('#e74c3c', `Верхнее, среднее (${data.length} изм.)`, av('sys')) +
+        card('#e74c3c', `Верхнее, среднее за 30 дн. (${data.length} изм.)`, av('sys')) +
         card('#3498db', 'Нижнее, среднее', av('dia')) +
         card('#2ecc71', 'Пульс, среднее', av('pulse'));
       const min = 40, max = 200;
@@ -236,7 +243,7 @@
       const c = document.getElementById('delta'), g = c.getContext('2d');
       const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 15;
       g.clearRect(0, 0, W, H);
-      const data = records.slice(-21);
+      const data = periodData(30);
       const d = data.slice(1).map((r, i) => ({ sys: r.sys - data[i].sys, dia: r.dia - data[i].dia }));
       const m = Math.max(10, ...d.map(v => Math.max(Math.abs(v.sys), Math.abs(v.dia))));
       const y = v => padT + (m - v) / (2 * m) * (H - padT - padB);
@@ -408,11 +415,12 @@
     function renderStats() {
       const box = document.getElementById('stats');
       if (!records.length) { box.innerHTML = ''; return; }
-      const avg = key => Math.round(records.reduce((a, r) => a + r[key], 0) / records.length);
-      box.innerHTML = `
-        <div class="stat s1"><b>${avg('sys')}/${avg('dia')}</b><span>среднее давление</span></div>
-        <div class="stat s2"><b>${avg('pulse')}</b><span>средний пульс</span></div>
-        <div class="stat s3"><b>${records.length}</b><span>измерений</span></div>`;
+      const l = records[records.length - 1];
+      const [lc, ll] = level(l.sys, l.dia);
+      const big = (cls, label, val) => `<div class="stat ${cls}"><span>${label}</span><b>${val}</b></div>`;
+      box.innerHTML =
+        big('s1', 'Верхнее (последнее)', l.sys) + big('s2', 'Нижнее (последнее)', l.dia) + big('s3', 'Пульс (последний)', l.pulse) +
+        `<div style="flex:1 1 100%; font-size:13px; color:#888; text-align:center">Последнее измерение: ${fmt(l)} — ${ll}. Всего измерений: ${records.length}</div>`;
     }
 
     function render() {
