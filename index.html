@@ -69,16 +69,6 @@
     .seg button.on { background: linear-gradient(90deg, #667eea, #764ba2); color: #fff; }
     body.dark .seg button { background: #2a2b3d; color: #bbc; }
     body.dark .seg button.on { background: linear-gradient(90deg, #667eea, #764ba2); color: #fff; }
-    body.dark #remindPanel { background: #252638; }
-    body.dark #remindBanner { background: #4a3d12 !important; color: #ffd98a !important; }
-    #printArea { display: none; }
-    @media print {
-      @page { size: A4 landscape; margin: 10mm; }
-      body { background: #fff !important; padding: 0 !important; display: block !important; }
-      body > *:not(#printArea) { display: none !important; }
-      #printArea { display: block !important; color: #000; font-family: Arial, sans-serif; }
-      #printArea img { width: 100%; display: block; }
-    }
     #fs { background: #fff; color: #333; }
     #fsCanvas { background: #faf9ff; border: 2px solid #e0e0f0; }
     body.dark #fs { background: #1e1f2e; color: #eee; }
@@ -113,7 +103,7 @@
       .stats { gap: 8px; }
       .stat { min-width: 90px; padding: 10px 6px; }
       .stat b { font-size: 20px; }
-      #csvBtn, #importBtn, #clearBtn, #importDays, #printBtn, #remBtn { flex: 1 1 100%; }
+      #csvBtn, #importBtn, #clearBtn, #importDays, #printBtn, #pdfOrient { flex: 1 1 100%; }
       li { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
       .bp { font-size: 22px; }
       li .info { flex: 1 1 100% !important; text-align: left !important; }
@@ -135,7 +125,6 @@
       </div>
     </header>
     <div class="content">
-      <div id="remindBanner" style="display:none; margin-bottom:16px; padding:14px 16px; border-radius:12px; background:#fff3cd; color:#7a5b00; font-weight:bold; border:2px solid #f39c12"></div>
       <div class="form">
         <div class="field"><label>Систолическое (верхнее)</label><input id="sys" type="number" placeholder="120"></div>
         <div class="field"><label>Диастолическое (нижнее)</label><input id="dia" type="number" placeholder="80"></div>
@@ -165,28 +154,17 @@
           <option value="0">Весь файл</option>
         </select>
         <input type="file" id="importFile" accept=".xls,.xlsx,.csv,.txt" style="display:none">
-        <button id="printBtn" style="background:linear-gradient(90deg,#9b59b6,#8e44ad)">🖨 График для печати (A4)</button>
-        <button id="remBtn" style="background:linear-gradient(90deg,#f39c12,#e67e22)">🔔 Напоминания</button>
+        <button id="printBtn" style="background:linear-gradient(90deg,#9b59b6,#8e44ad)">📄 График в PDF (A4)</button>
+        <select id="pdfOrient" title="Ориентация страницы" style="border:2px solid #e0e0f0;border-radius:12px;padding:12px;font-size:15px">
+          <option value="landscape">Альбомная</option>
+          <option value="portrait">Книжная</option>
+        </select>
         <button id="clearBtn" style="background:linear-gradient(90deg,#95a5a6,#7f8c8d)">🗑 Очистить всё</button>
-      </div>
-      <div id="remindPanel" style="display:none; margin-bottom:20px; padding:16px; border-radius:14px; border:2px solid #f39c12;">
-        <label style="display:flex; align-items:center; gap:10px; font-size:16px; margin-bottom:12px"><input type="checkbox" id="remOn" style="width:22px; height:22px; padding:0"> Включить напоминания об измерении</label>
-        <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:12px">
-          <div class="field"><label>Утреннее время</label><input type="time" id="remT1" value="08:00"></div>
-          <div class="field"><label>Вечернее время</label><input type="time" id="remT2" value="19:00"></div>
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap">
-          <button id="remSave" style="background:linear-gradient(90deg,#2ecc71,#27ae60)">Сохранить</button>
-          <button id="remTest" style="background:linear-gradient(90deg,#3498db,#2980b9)">Проверить</button>
-        </div>
-        <div class="note" id="remInfo" style="text-align:left"></div>
       </div>
       <ul id="list"></ul>
       <div class="note">Приложение учебное и не заменяет консультацию врача.</div>
     </div>
   </div>
-
-  <div id="printArea"></div>
 
   <div id="fs" style="display:none; position:fixed; inset:0; z-index:1000; flex-direction:column; align-items:center; padding:12px;">
     <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;">
@@ -345,96 +323,87 @@
     addEventListener('keydown', e => { if (e.key === 'Escape') closeFs(); });
     addEventListener('resize', paintFs);
 
-    // ---------- Печать графика на A4 (альбомная ориентация) ----------
+    // ---------- Сохранение графика в PDF (A4, без принтера) ----------
+    const orient = document.getElementById('pdfOrient');
+    orient.value = localStorage.getItem('bp_orient') === 'portrait' ? 'portrait' : 'landscape';
+    orient.onchange = () => localStorage.setItem('bp_orient', orient.value);
+
+    // Рисуем целую страницу A4 на canvas (150 dpi): заголовок, график, таблица
+    function buildPage(landscape) {
+      const W = landscape ? 1754 : 1240, H = landscape ? 1240 : 1754, M = 60;
+      const page = document.createElement('canvas');
+      page.width = W; page.height = H;
+      const g = page.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      const data = periodData(chartDays);
+      const d = ts => new Date(ts).toLocaleDateString('ru-RU');
+      g.fillStyle = '#000'; g.textBaseline = 'top';
+      g.font = 'bold 46px Arial'; g.fillText('Дневник давления', M, M);
+      g.font = '28px Arial';
+      g.fillText(`Период: ${periodName(chartDays)} (${d(data[0].ts)} — ${d(data[data.length - 1].ts)}), измерений: ${data.length}`, M, M + 62);
+      // график
+      const cw = W - 2 * M, ch = landscape ? 720 : 880;
+      const cc = document.createElement('canvas');
+      cc.width = cw; cc.height = ch;
+      paintChart(cc, cw / 820, true);
+      const cy = M + 115;
+      g.drawImage(cc, M, cy);
+      g.strokeStyle = '#999'; g.lineWidth = 2; g.strokeRect(M, cy, cw, ch);
+      // легенда
+      let ly = cy + ch + 14;
+      g.font = '26px Arial';
+      [['#e74c3c', '● Верхнее'], ['#3498db', '● Нижнее'], ['#2ecc71', '● Пульс']].forEach(([c, t], i) => { g.fillStyle = c; g.fillText(t, M + i * 190, ly); });
+      // таблица минимум / среднее / максимум
+      const st = k => { const v = data.map(r => r[k]); return [Math.min(...v), Math.round(v.reduce((a, b) => a + b, 0) / v.length), Math.max(...v)]; };
+      const rows = [['', 'Минимум', 'Среднее', 'Максимум'], ['Верхнее', ...st('sys')], ['Нижнее', ...st('dia')], ['Пульс', ...st('pulse')]];
+      const colors = ['#000', '#e74c3c', '#3498db', '#2ecc71'];
+      const tx = M, ty = ly + 50, cwid = 230, rh = 46;
+      g.strokeStyle = '#555'; g.lineWidth = 1.5;
+      rows.forEach((r, i) => r.forEach((t, j) => {
+        g.strokeRect(tx + j * cwid, ty + i * rh, cwid, rh);
+        g.fillStyle = (j === 0 && i) ? colors[i] : '#000';
+        g.font = (i === 0 || j === 0 || j === 2 ? 'bold ' : '') + '26px Arial';
+        g.fillText(String(t), tx + j * cwid + 14, ty + i * rh + 9);
+      }));
+      return page;
+    }
+
+    // Минимальный PDF с одним JPEG-изображением на всю страницу
+    function makePdf(jpeg, w, h, pw, ph) {
+      const enc = new TextEncoder(), parts = [], offs = [];
+      let len = 0;
+      const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+      const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n${body}\nendobj\n`); };
+      add('%PDF-1.4\n');
+      obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+      obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+      const cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+      obj(4, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+      offs[5] = len;
+      add(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+      add(jpeg);
+      add('\nendstream\nendobj\n');
+      const xref = len;
+      let x = 'xref\n0 6\n0000000000 65535 f \n';
+      for (let n = 1; n <= 5; n++) x += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+      add(x + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+      return new Blob(parts, { type: 'application/pdf' });
+    }
+
     document.getElementById('printBtn').onclick = () => {
       if (records.length < 2) { alert('Для графика нужно минимум 2 измерения'); return; }
-      const data = periodData(chartDays);
-      const cv = document.createElement('canvas');
-      cv.width = 1800; cv.height = 900;
-      paintChart(cv, 2.2, true);
-      const st = k => {
-        const v = data.map(r => r[k]);
-        return [Math.min(...v), Math.round(v.reduce((a, b) => a + b, 0) / v.length), Math.max(...v)];
-      };
-      const d = ts => new Date(ts).toLocaleDateString('ru-RU');
-      const row = (name, color, k) => { const [a, b, c] = st(k); return `<tr><td style="color:${color};font-weight:bold">${name}</td><td>${a}</td><td><b>${b}</b></td><td>${c}</td></tr>`; };
-      const area = document.getElementById('printArea');
-      area.innerHTML = `
-        <h2 style="margin:0 0 4px">Дневник давления</h2>
-        <div style="margin-bottom:6px;font-size:14px">Период: ${periodName(chartDays)} (${d(data[0].ts)} — ${d(data[data.length - 1].ts)}), измерений: ${data.length}</div>
-        <img src="${cv.toDataURL('image/png')}">
-        <table style="border-collapse:collapse;font-size:14px;margin-top:6px" border="1" cellpadding="5">
-          <tr><th></th><th>Минимум</th><th>Среднее</th><th>Максимум</th></tr>
-          ${row('Верхнее', '#e74c3c', 'sys')}${row('Нижнее', '#3498db', 'dia')}${row('Пульс', '#2ecc71', 'pulse')}
-        </table>`;
-      const im = area.querySelector('img');
-      const go = () => setTimeout(() => window.print(), 100);
-      im.complete ? go() : (im.onload = go);
+      const landscape = orient.value === 'landscape';
+      const page = buildPage(landscape);
+      page.toBlob(async b => {
+        const jpeg = new Uint8Array(await b.arrayBuffer());
+        const pdf = makePdf(jpeg, page.width, page.height, landscape ? 842 : 595, landscape ? 595 : 842);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(pdf);
+        a.download = 'davlenie-grafik-' + periodName(chartDays) + '.pdf';
+        a.click();
+      }, 'image/jpeg', 0.92);
     };
-    addEventListener('afterprint', () => { document.getElementById('printArea').innerHTML = ''; });
-
-    // ---------- Напоминания об измерении ----------
-    const REM_KEY = 'bp_remind', REM_FIRED = 'bp_remind_fired';
-    let rem = JSON.parse(localStorage.getItem(REM_KEY) || '{"on":false,"t":["08:00","19:00"]}');
-    const remOn = document.getElementById('remOn'), remT1 = document.getElementById('remT1'), remT2 = document.getElementById('remT2');
-    const remInfo = document.getElementById('remInfo'), banner = document.getElementById('remindBanner');
-    function remInfoText() {
-      const p = 'Notification' in window ? Notification.permission : 'unsupported';
-      remInfo.textContent = (p === 'granted' ? 'Уведомления разрешены. ' : p === 'denied' ? 'Уведомления запрещены в браузере — будет только сообщение на странице. ' : p === 'unsupported' ? 'Браузер не поддерживает уведомления — будет только сообщение на странице. ' : '') +
-        'Напоминания работают, пока приложение открыто (в том числе в свёрнутом браузере). Если приложение закрыто, при следующем открытии вы увидите пропущенное напоминание только в течение 4 часов.';
-    }
-    function showBanner(text) {
-      banner.innerHTML = '🔔 ' + esc(text) + ' <button id="bannerClose" style="background:#e67e22;padding:6px 12px;margin-left:10px">OK</button>';
-      banner.style.display = 'block';
-      document.getElementById('bannerClose').onclick = () => { banner.style.display = 'none'; };
-    }
-    function notify(text) {
-      showBanner(text);
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const opts = { body: text, icon: 'icon-192.png', tag: 'bp-remind' };
-      const direct = () => { try { new Notification('Дневник давления', opts); } catch (e) {} };
-      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-        navigator.serviceWorker.getRegistration().then(reg => reg ? reg.showNotification('Дневник давления', opts) : direct()).catch(direct);
-      } else direct();
-    }
-    function checkReminders() {
-      if (!rem.on) return;
-      const now = new Date(), today = now.toDateString();
-      const fired = JSON.parse(localStorage.getItem(REM_FIRED) || '{}');
-      rem.t.forEach(t => {
-        if (!t) return;
-        const [h, m] = t.split(':').map(Number);
-        const due = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m).getTime();
-        if (now.getTime() < due || fired[t] === today) return;
-        fired[t] = today;
-        localStorage.setItem(REM_FIRED, JSON.stringify(fired));
-        if (now.getTime() - due > 4 * 3600000) return;                  // слишком поздно — пропускаем
-        if (records.some(r => (r.ts || 0) >= due - 3600000)) return;    // измерение уже было
-        notify(`Пора измерить давление (напоминание на ${t})`);
-      });
-    }
-    document.getElementById('remBtn').onclick = () => {
-      const p = document.getElementById('remindPanel');
-      p.style.display = p.style.display === 'none' ? 'block' : 'none';
-      remOn.checked = rem.on; remT1.value = rem.t[0]; remT2.value = rem.t[1];
-      remInfoText();
-    };
-    document.getElementById('remSave').onclick = () => {
-      rem = { on: remOn.checked, t: [remT1.value, remT2.value] };
-      localStorage.setItem(REM_KEY, JSON.stringify(rem));
-      localStorage.removeItem(REM_FIRED);
-      if (rem.on && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(remInfoText);
-      remInfoText();
-      checkReminders();
-      alert(rem.on ? 'Напоминания включены: ' + rem.t.filter(Boolean).join(', ') : 'Напоминания выключены');
-    };
-    document.getElementById('remTest').onclick = () => {
-      const go = () => { notify('Проверка: так будет выглядеть напоминание'); remInfoText(); };
-      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(go); else go();
-    };
-    setInterval(checkReminders, 30000);
-    document.addEventListener('visibilitychange', checkReminders);
-
     // Скачивание данных в CSV (открывается в Excel)
     document.getElementById('csvBtn').onclick = () => {
       if (!records.length) { alert('Нет данных для скачивания'); return; }
