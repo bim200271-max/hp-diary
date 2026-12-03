@@ -87,6 +87,7 @@
     body.dark .info div { color: #ccd; }
     body.dark canvas { background: #252638 !important; border-color: #3d3e55 !important; }
     body.dark select { background: #2a2b3d; color: #eee; border-color: #3d3e55 !important; }
+    body.dark #backupBanner { background: #4a3d12 !important; color: #ffd98a !important; }
     body.dark .empty, body.dark .note { color: #778; }
     /* Смартфон */
     @media (max-width: 600px) {
@@ -125,6 +126,7 @@
       </div>
     </header>
     <div class="content">
+      <div id="backupBanner" style="display:none; margin-bottom:16px; padding:14px 16px; border-radius:12px; background:#fff3cd; color:#7a5b00; font-weight:bold; border:2px solid #f39c12"></div>
       <div class="form">
         <div class="field"><label>Систолическое (верхнее)</label><input id="sys" type="number" placeholder="120"></div>
         <div class="field"><label>Диастолическое (нижнее)</label><input id="dia" type="number" placeholder="80"></div>
@@ -405,16 +407,46 @@
       }, 'image/jpeg', 0.92);
     };
     // Скачивание данных в CSV (открывается в Excel)
-    document.getElementById('csvBtn').onclick = () => {
+    function downloadCsv() {
       if (!records.length) { alert('Нет данных для скачивания'); return; }
       const rows = ['Дата и время;Систолическое;Диастолическое;Пульс;Заметка'];
       records.forEach(r => rows.push(`${fmt(r)};${r.sys};${r.dia};${r.pulse};"${(r.note || '').replace(/"/g, '""')}"`));
       const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'davlenie.csv';
+      a.download = 'davlenie-' + new Date().toISOString().slice(0, 10) + '.csv';
       a.click();
-    };
+      markBackup();
+    }
+    document.getElementById('csvBtn').onclick = downloadCsv;
+
+    // ---------- Напоминание о резервной копии ----------
+    // Показывается, если набралось 30+ новых записей или с последней копии прошло 7+ дней
+    if (!localStorage.getItem('bp_first_seen')) localStorage.setItem('bp_first_seen', Date.now());
+    function markBackup() {
+      localStorage.setItem('bp_last_backup', Date.now());
+      localStorage.setItem('bp_backup_count', records.length);
+      localStorage.removeItem('bp_snooze');
+      checkBackup();
+    }
+    function checkBackup() {
+      const b = document.getElementById('backupBanner');
+      const cnt = +localStorage.getItem('bp_backup_count') || 0;
+      const fresh = records.length < cnt ? records.length : records.length - cnt;
+      const lastTs = +localStorage.getItem('bp_last_backup') || 0;
+      const days = (Date.now() - (lastTs || +localStorage.getItem('bp_first_seen'))) / 86400000;
+      const snooze = +localStorage.getItem('bp_snooze') || 0;
+      if (fresh > 0 && (fresh >= 30 || days >= 7) && Date.now() > snooze) {
+        const lastTxt = lastTs ? new Date(lastTs).toLocaleDateString('ru-RU') : 'ещё не делали';
+        b.innerHTML = `💾 Пора сделать резервную копию. Новых записей: ${fresh}, последняя копия: ${lastTxt}.<br>
+          <button id="bkNow" style="background:linear-gradient(90deg,#2ecc71,#27ae60);padding:8px 14px;margin:8px 8px 0 0">⬇ Скачать копию</button>
+          <button id="bkLater" style="background:#95a5a6;padding:8px 14px;margin-top:8px">Позже</button>
+          <div style="font-size:12px;font-weight:normal;margin-top:8px">Чтобы восстановить: «Импорт» → период «Весь файл» → выберите сохранённый CSV.</div>`;
+        b.style.display = 'block';
+        document.getElementById('bkNow').onclick = downloadCsv;
+        document.getElementById('bkLater').onclick = () => { localStorage.setItem('bp_snooze', Date.now() + 86400000); b.style.display = 'none'; };
+      } else b.style.display = 'none';
+    }
 
     // ---------- Импорт данных (XLS / XLSX / CSV) ----------
     // Ожидаемые столбцы: Дата и время; Систолическое; Диастолическое; Пульс; Заметка
@@ -568,6 +600,7 @@
     }
 
     function render() {
+      checkBackup();
       list.innerHTML = '';
       renderStats();
       drawChart();
