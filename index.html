@@ -63,6 +63,16 @@
     .empty { text-align: center; color: #aaa; padding: 20px; }
     .note { font-size: 12px; color: #aaa; text-align: center; margin-top: 15px; }
     #themeBtn { background: rgba(255,255,255,.25); padding: 8px 14px; font-size: 20px; border-radius: 30px; }
+    #chart { cursor: zoom-in; }
+    .seg { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .seg button { padding: 8px 18px; font-size: 14px; background: #e0e0f0; color: #555; }
+    .seg button.on { background: linear-gradient(90deg, #667eea, #764ba2); color: #fff; }
+    body.dark .seg button { background: #2a2b3d; color: #bbc; }
+    body.dark .seg button.on { background: linear-gradient(90deg, #667eea, #764ba2); color: #fff; }
+    #fs { background: #fff; color: #333; }
+    #fsCanvas { background: #faf9ff; border: 2px solid #e0e0f0; }
+    body.dark #fs { background: #1e1f2e; color: #eee; }
+    body.dark #fsCanvas { background: #252638; border-color: #3d3e55; }
     /* Тёмная тема */
     body.dark { background: linear-gradient(135deg, #1a1b2e 0%, #2a1f3d 50%, #3a2547 100%); }
     body.dark .app { background: #1e1f2e; box-shadow: 0 20px 50px rgba(0,0,0,.6); }
@@ -76,7 +86,8 @@
     body.dark .bp small, body.dark .info { color: #99a; }
     body.dark .info div { color: #ccd; }
     body.dark canvas { background: #252638 !important; border-color: #3d3e55 !important; }
-    body.dark #deltaBox > div:first-child { color: #aab !important; }
+    body.dark select { background: #2a2b3d; color: #eee; border-color: #3d3e55 !important; }
+    body.dark #backupBanner { background: #4a3d12 !important; color: #ffd98a !important; }
     body.dark .empty, body.dark .note { color: #778; }
     /* Смартфон */
     @media (max-width: 600px) {
@@ -93,7 +104,7 @@
       .stats { gap: 8px; }
       .stat { min-width: 90px; padding: 10px 6px; }
       .stat b { font-size: 20px; }
-      #csvBtn, #clearBtn { flex: 1 1 100%; }
+      #csvBtn, #importBtn, #clearBtn, #importDays, #printBtn, #pdfOrient { flex: 1 1 100%; }
       li { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
       .bp { font-size: 22px; }
       li .info { flex: 1 1 100% !important; text-align: left !important; }
@@ -115,6 +126,7 @@
       </div>
     </header>
     <div class="content">
+      <div id="backupBanner" style="display:none; margin-bottom:16px; padding:14px 16px; border-radius:12px; background:#fff3cd; color:#7a5b00; font-weight:bold; border:2px solid #f39c12"></div>
       <div class="form">
         <div class="field"><label>Систолическое (верхнее)</label><input id="sys" type="number" placeholder="120"></div>
         <div class="field"><label>Диастолическое (нижнее)</label><input id="dia" type="number" placeholder="80"></div>
@@ -125,25 +137,44 @@
       <div class="error" id="error"></div>
       <div class="stats" id="stats"></div>
       <div id="chartBox" style="display:none; margin-bottom:20px;">
-        <canvas id="chart" width="700" height="240" style="width:100%; background:#faf9ff; border-radius:14px; border:2px solid #e0e0f0;"></canvas>
+        <div class="seg" id="periodSeg">
+          <button data-days="7">Неделя</button><button data-days="30">Месяц</button><button data-days="365">Год</button><button data-days="36500">Всё</button>
+        </div>
+        <canvas id="chart" width="700" height="300" style="width:100%; background:#faf9ff; border-radius:14px; border:2px solid #e0e0f0;"></canvas>
         <div style="font-size:13px; text-align:center; margin-top:6px;">
           <span style="color:#e74c3c">● Верхнее</span> &nbsp; <span style="color:#3498db">● Нижнее</span> &nbsp; <span style="color:#2ecc71">● Пульс</span>
         </div>
-      </div>
-      <div id="deltaBox" style="display:none; margin-bottom:20px;">
-        <div style="font-size:14px; font-weight:bold; color:#666; margin-bottom:6px;">Изменение к предыдущему измерению (мм рт. ст.)</div>
-        <canvas id="delta" width="700" height="200" style="width:100%; background:#faf9ff; border-radius:14px; border:2px solid #e0e0f0;"></canvas>
-        <div style="font-size:13px; text-align:center; margin-top:6px;">
-          <span style="color:#e74c3c">■ Верхнее</span> &nbsp; <span style="color:#3498db">■ Нижнее</span>
-        </div>
+        <div id="chartAvg" style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;"></div>
       </div>
       <div style="display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap;">
         <button id="csvBtn" style="background:linear-gradient(90deg,#3498db,#2980b9)">⬇ Скачать данные (CSV)</button>
+        <button id="importBtn" style="background:linear-gradient(90deg,#2ecc71,#27ae60)">⬆ Импорт (XLS, XLSX, CSV)</button>
+        <select id="importDays" title="За какой период импортировать" style="border:2px solid #e0e0f0;border-radius:12px;padding:12px;font-size:15px">
+          <option value="30" selected>Последние 30 дней</option>
+          <option value="90">Последние 90 дней</option>
+          <option value="365">Последний год</option>
+          <option value="0">Весь файл</option>
+        </select>
+        <input type="file" id="importFile" accept=".xls,.xlsx,.csv,.txt" style="display:none">
+        <button id="printBtn" style="background:linear-gradient(90deg,#9b59b6,#8e44ad)">📄 График в PDF (A4)</button>
+        <select id="pdfOrient" title="Ориентация страницы" style="border:2px solid #e0e0f0;border-radius:12px;padding:12px;font-size:15px">
+          <option value="landscape">Альбомная</option>
+          <option value="portrait">Книжная</option>
+        </select>
         <button id="clearBtn" style="background:linear-gradient(90deg,#95a5a6,#7f8c8d)">🗑 Очистить всё</button>
       </div>
       <ul id="list"></ul>
       <div class="note">Приложение учебное и не заменяет консультацию врача.</div>
     </div>
+  </div>
+
+  <div id="fs" style="display:none; position:fixed; inset:0; z-index:1000; flex-direction:column; align-items:center; padding:12px;">
+    <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+      <b id="fsTitle" style="font-size:18px"></b>
+      <button id="fsClose" style="background:linear-gradient(90deg,#ff5f6d,#ffc371); padding:10px 16px">✖ Закрыть</button>
+    </div>
+    <div id="fsLegend" style="font-size:15px; margin:6px 0;"></div>
+    <canvas id="fsCanvas" style="border-radius:14px; cursor:zoom-out;"></canvas>
   </div>
 
   <script>
@@ -185,67 +216,365 @@
     // Экранирование текста заметки
     function esc(t) { return t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
-    // График последних 20 измерений
+    // Записи за последние N дней (от самой свежей записи); минимум 2 точки для графика
+    function periodData(days) {
+      const last = records[records.length - 1].ts || 0;
+      const d = records.filter(r => (r.ts || 0) >= last - days * 86400000);
+      return d.length >= 2 ? d : records.slice(-2);
+    }
+
+    // ---------- Период графика: неделя / месяц / год ----------
+    let chartDays = [7, 30, 365, 36500].includes(+localStorage.getItem('bp_days')) ? +localStorage.getItem('bp_days') : 30;
+    const periodShort = d => d === 7 ? '7 дн.' : d === 30 ? '30 дн.' : d === 365 ? '1 год' : 'всё время';
+    const periodName = d => d === 7 ? 'неделя' : d === 30 ? 'месяц' : d === 365 ? 'год' : 'всё-время';
+    function syncSeg() {
+      document.querySelectorAll('#periodSeg button').forEach(b => b.classList.toggle('on', +b.dataset.days === chartDays));
+    }
+    document.querySelectorAll('#periodSeg button').forEach(b => b.onclick = () => {
+      chartDays = +b.dataset.days;
+      localStorage.setItem('bp_days', chartDays);
+      syncSeg(); render();
+      if (fsKind) paintFs();
+    });
+    syncSeg();
+
+    // График давления и пульса + средние значения
     function drawChart() {
       const box = document.getElementById('chartBox');
       if (records.length < 2) { box.style.display = 'none'; return; }
       box.style.display = 'block';
-      const c = document.getElementById('chart'), g = c.getContext('2d');
-      const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 25;
+      const data = periodData(chartDays);
+      const av = k => Math.round(data.reduce((a, r) => a + r[k], 0) / data.length);
+      const card = (color, label, val) => `<div style="flex:1; min-width:110px; text-align:center; padding:10px; border-radius:12px; border:2px solid ${color}; background:${document.body.classList.contains('dark') ? '#252638' : '#fff'}"><div style="font-size:12px; color:#888">${label}</div><b style="font-size:24px; color:${color}">${val}</b></div>`;
+      document.getElementById('chartAvg').innerHTML =
+        card('#e74c3c', `Верхнее, среднее за ${periodShort(chartDays)} (${data.length} изм.)`, av('sys')) +
+        card('#3498db', 'Нижнее, среднее', av('dia')) +
+        card('#2ecc71', 'Пульс, среднее', av('pulse'));
+      paintChart(document.getElementById('chart'), 1);
+    }
+
+    // Рисование графика на заданном canvas; k — масштаб, light — светлая палитра (для печати)
+    function paintChart(c, k, light) {
+      const g = c.getContext('2d'), dark = !light && document.body.classList.contains('dark');
+      const W = c.width, H = c.height, padL = 40 * k, padR = 18 * k, padT = 15 * k, padB = 28 * k;
       g.clearRect(0, 0, W, H);
-      const data = records.slice(-20);
+      if (light) { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); }
+      const data = periodData(chartDays);
       const min = 40, max = 200;
-      const x = i => padL + i * (W - padL - padR) / (data.length - 1);
+      const t0 = data[0].ts, t1 = data[data.length - 1].ts;
+      const timed = data.every(r => r.ts) && t1 > t0;               // ось X по времени
+      const frac = i => timed ? (data[i].ts - t0) / (t1 - t0) : i / (data.length - 1);
+      const x = i => padL + frac(i) * (W - padL - padR);
       const y = v => H - padB - (v - min) / (max - min) * (H - padT - padB);
-      g.font = '12px Arial'; g.fillStyle = '#999'; g.strokeStyle = document.body.classList.contains('dark') ? '#3d3e55' : '#eee';
-      for (let v = 40; v <= 200; v += 40) {
+      g.font = 12 * k + 'px Arial';
+      // мелкая сетка: линия каждые 10 мм рт. ст., подпись каждые 20, плотнее каждые 40
+      for (let v = min; v <= max; v += 10) {
+        const major = v % 40 === 0;
+        g.strokeStyle = dark ? (major ? '#4a4b66' : '#303147') : (major ? '#c4c4d2' : '#e8e8f0');
+        g.lineWidth = (major ? 1 : 0.6) * Math.max(1, k * .8);
         g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke();
-        g.fillText(v, 8, y(v) + 4);
+        if (v % 20 === 0) { g.fillStyle = light ? '#333' : '#999'; g.fillText(v, 6 * k, y(v) + 4 * k); }
       }
+      // вертикальная сетка и подписи дат
+      const n = Math.max(2, Math.min(12, Math.floor((W - padL) / (80 * k))));
+      const fmtD = chartDays >= 180 ? { month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit' };
+      for (let t = 0; t < n; t++) {
+        const f = t / (n - 1), xp = padL + f * (W - padL - padR);
+        g.strokeStyle = dark ? '#303147' : '#e8e8f0'; g.lineWidth = 0.6 * Math.max(1, k * .8);
+        g.beginPath(); g.moveTo(xp, padT); g.lineTo(xp, H - padB); g.stroke();
+        const ts = timed ? t0 + f * (t1 - t0) : data[Math.round(f * (data.length - 1))].ts;
+        if (ts) {
+          g.fillStyle = light ? '#333' : '#999';
+          g.textAlign = t === 0 ? 'left' : t === n - 1 ? 'right' : 'center';
+          g.fillText(new Date(ts).toLocaleDateString('ru-RU', fmtD), xp, H - 8 * k);
+        }
+      }
+      g.textAlign = 'start';
+      const lw = (data.length > 120 ? 1.5 : 3) * k;
+      const rad = data.length > 200 ? 0 : (data.length > 60 ? 2 : 4) * k;
       [['sys', '#e74c3c'], ['dia', '#3498db'], ['pulse', '#2ecc71']].forEach(([key, color]) => {
-        g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 3;
+        g.strokeStyle = color; g.fillStyle = color; g.lineWidth = lw; g.lineJoin = 'round';
         g.beginPath();
         data.forEach((r, i) => i ? g.lineTo(x(i), y(r[key])) : g.moveTo(x(i), y(r[key])));
         g.stroke();
-        data.forEach((r, i) => { g.beginPath(); g.arc(x(i), y(r[key]), 4, 0, 7); g.fill(); });
+        if (rad) data.forEach((r, i) => { g.beginPath(); g.arc(x(i), y(r[key]), rad, 0, 7); g.fill(); });
       });
     }
 
-    // График изменения давления относительно предыдущего измерения
-    function drawDelta() {
-      const box = document.getElementById('deltaBox');
-      if (records.length < 2) { box.style.display = 'none'; return; }
-      box.style.display = 'block';
-      const c = document.getElementById('delta'), g = c.getContext('2d');
-      const W = c.width, H = c.height, padL = 40, padR = 15, padT = 15, padB = 15;
-      g.clearRect(0, 0, W, H);
-      const data = records.slice(-21);
-      const d = data.slice(1).map((r, i) => ({ sys: r.sys - data[i].sys, dia: r.dia - data[i].dia }));
-      const m = Math.max(10, ...d.map(v => Math.max(Math.abs(v.sys), Math.abs(v.dia))));
-      const y = v => padT + (m - v) / (2 * m) * (H - padT - padB);
-      g.font = '12px Arial'; g.fillStyle = '#999'; g.strokeStyle = '#ddd'; g.lineWidth = 1;
-      [m, 0, -m].forEach(v => { g.beginPath(); g.moveTo(padL, y(v)); g.lineTo(W - padR, y(v)); g.stroke(); g.fillText((v > 0 ? '+' : '') + v, 4, y(v) + 4); });
-      const slot = (W - padL - padR) / d.length, bw = Math.min(18, slot / 2 - 2);
-      d.forEach((v, i) => {
-        const cx = padL + slot * (i + .5);
-        [['sys', '#e74c3c', -bw], ['dia', '#3498db', 0]].forEach(([k, col, off]) => {
-          g.fillStyle = col;
-          const y0 = y(0), y1 = y(v[k]);
-          g.fillRect(cx + off, Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0)));
-        });
-      });
+    // ---------- График на весь экран ----------
+    const fs = document.getElementById('fs'), fsCanvas = document.getElementById('fsCanvas');
+    let fsKind = null;
+    function paintFs() {
+      if (!fsKind) return;
+      fsCanvas.width = fs.clientWidth - 24;
+      fsCanvas.height = fs.clientHeight - 120;
+      paintChart(fsCanvas, Math.max(1, Math.min(2, fsCanvas.width / 600)));
+    }
+    function openFs() {
+      fsKind = 'chart';
+      document.getElementById('fsTitle').textContent = 'График давления и пульса, ' + periodShort(chartDays);
+      document.getElementById('fsLegend').innerHTML =
+        '<span style="color:#e74c3c">● Верхнее</span> &nbsp; <span style="color:#3498db">● Нижнее</span> &nbsp; <span style="color:#2ecc71">● Пульс</span>';
+      fs.style.display = 'flex';
+      paintFs();
+    }
+    function closeFs() { fsKind = null; fs.style.display = 'none'; }
+    document.getElementById('chart').onclick = openFs;
+    document.getElementById('fsClose').onclick = closeFs;
+    fsCanvas.onclick = closeFs;
+    addEventListener('keydown', e => { if (e.key === 'Escape') closeFs(); });
+    addEventListener('resize', paintFs);
+
+    // ---------- Сохранение графика в PDF (A4, без принтера) ----------
+    const orient = document.getElementById('pdfOrient');
+    orient.value = localStorage.getItem('bp_orient') === 'portrait' ? 'portrait' : 'landscape';
+    orient.onchange = () => localStorage.setItem('bp_orient', orient.value);
+
+    // Рисуем целую страницу A4 на canvas (150 dpi): заголовок, график, таблица
+    function buildPage(landscape) {
+      const W = landscape ? 1754 : 1240, H = landscape ? 1240 : 1754, M = 60;
+      const page = document.createElement('canvas');
+      page.width = W; page.height = H;
+      const g = page.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      const data = periodData(chartDays);
+      const d = ts => new Date(ts).toLocaleDateString('ru-RU');
+      g.fillStyle = '#000'; g.textBaseline = 'top';
+      g.font = 'bold 46px Arial'; g.fillText('Дневник давления', M, M);
+      g.font = '28px Arial';
+      g.fillText(`Период: ${periodName(chartDays)} (${d(data[0].ts)} — ${d(data[data.length - 1].ts)}), измерений: ${data.length}`, M, M + 62);
+      // график
+      const cw = W - 2 * M, ch = landscape ? 720 : 880;
+      const cc = document.createElement('canvas');
+      cc.width = cw; cc.height = ch;
+      paintChart(cc, cw / 820, true);
+      const cy = M + 115;
+      g.drawImage(cc, M, cy);
+      g.strokeStyle = '#999'; g.lineWidth = 2; g.strokeRect(M, cy, cw, ch);
+      // легенда
+      let ly = cy + ch + 14;
+      g.font = '26px Arial';
+      [['#e74c3c', '● Верхнее'], ['#3498db', '● Нижнее'], ['#2ecc71', '● Пульс']].forEach(([c, t], i) => { g.fillStyle = c; g.fillText(t, M + i * 190, ly); });
+      // таблица минимум / среднее / максимум
+      const st = k => { const v = data.map(r => r[k]); return [Math.min(...v), Math.round(v.reduce((a, b) => a + b, 0) / v.length), Math.max(...v)]; };
+      const rows = [['', 'Минимум', 'Среднее', 'Максимум'], ['Верхнее', ...st('sys')], ['Нижнее', ...st('dia')], ['Пульс', ...st('pulse')]];
+      const colors = ['#000', '#e74c3c', '#3498db', '#2ecc71'];
+      const tx = M, ty = ly + 50, cwid = 230, rh = 46;
+      g.strokeStyle = '#555'; g.lineWidth = 1.5;
+      rows.forEach((r, i) => r.forEach((t, j) => {
+        g.strokeRect(tx + j * cwid, ty + i * rh, cwid, rh);
+        g.fillStyle = (j === 0 && i) ? colors[i] : '#000';
+        g.font = (i === 0 || j === 0 || j === 2 ? 'bold ' : '') + '26px Arial';
+        g.fillText(String(t), tx + j * cwid + 14, ty + i * rh + 9);
+      }));
+      return page;
     }
 
+    // Минимальный PDF с одним JPEG-изображением на всю страницу
+    function makePdf(jpeg, w, h, pw, ph) {
+      const enc = new TextEncoder(), parts = [], offs = [];
+      let len = 0;
+      const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+      const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n${body}\nendobj\n`); };
+      add('%PDF-1.4\n');
+      obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+      obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+      const cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+      obj(4, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+      offs[5] = len;
+      add(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+      add(jpeg);
+      add('\nendstream\nendobj\n');
+      const xref = len;
+      let x = 'xref\n0 6\n0000000000 65535 f \n';
+      for (let n = 1; n <= 5; n++) x += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+      add(x + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+      return new Blob(parts, { type: 'application/pdf' });
+    }
+
+    document.getElementById('printBtn').onclick = () => {
+      if (records.length < 2) { alert('Для графика нужно минимум 2 измерения'); return; }
+      const landscape = orient.value === 'landscape';
+      const page = buildPage(landscape);
+      page.toBlob(async b => {
+        const jpeg = new Uint8Array(await b.arrayBuffer());
+        const pdf = makePdf(jpeg, page.width, page.height, landscape ? 842 : 595, landscape ? 595 : 842);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(pdf);
+        a.download = 'davlenie-grafik-' + periodName(chartDays) + '.pdf';
+        a.click();
+      }, 'image/jpeg', 0.92);
+    };
     // Скачивание данных в CSV (открывается в Excel)
-    document.getElementById('csvBtn').onclick = () => {
+    function downloadCsv() {
       if (!records.length) { alert('Нет данных для скачивания'); return; }
       const rows = ['Дата и время;Систолическое;Диастолическое;Пульс;Заметка'];
       records.forEach(r => rows.push(`${fmt(r)};${r.sys};${r.dia};${r.pulse};"${(r.note || '').replace(/"/g, '""')}"`));
       const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'davlenie.csv';
+      a.download = 'davlenie-' + new Date().toISOString().slice(0, 10) + '.csv';
       a.click();
+      markBackup();
+    }
+    document.getElementById('csvBtn').onclick = downloadCsv;
+
+    // ---------- Напоминание о резервной копии ----------
+    // Показывается, если набралось 30+ новых записей или с последней копии прошло 7+ дней
+    if (!localStorage.getItem('bp_first_seen')) localStorage.setItem('bp_first_seen', Date.now());
+    function markBackup() {
+      localStorage.setItem('bp_last_backup', Date.now());
+      localStorage.setItem('bp_backup_count', records.length);
+      localStorage.removeItem('bp_snooze');
+      checkBackup();
+    }
+    function checkBackup() {
+      const b = document.getElementById('backupBanner');
+      const cnt = +localStorage.getItem('bp_backup_count') || 0;
+      const fresh = records.length < cnt ? records.length : records.length - cnt;
+      const lastTs = +localStorage.getItem('bp_last_backup') || 0;
+      const days = (Date.now() - (lastTs || +localStorage.getItem('bp_first_seen'))) / 86400000;
+      const snooze = +localStorage.getItem('bp_snooze') || 0;
+      if (fresh > 0 && (fresh >= 30 || days >= 7) && Date.now() > snooze) {
+        const lastTxt = lastTs ? new Date(lastTs).toLocaleDateString('ru-RU') : 'ещё не делали';
+        b.innerHTML = `💾 Пора сделать резервную копию. Новых записей: ${fresh}, последняя копия: ${lastTxt}.<br>
+          <button id="bkNow" style="background:linear-gradient(90deg,#2ecc71,#27ae60);padding:8px 14px;margin:8px 8px 0 0">⬇ Скачать копию</button>
+          <button id="bkLater" style="background:#95a5a6;padding:8px 14px;margin-top:8px">Позже</button>
+          <div style="font-size:12px;font-weight:normal;margin-top:8px">Чтобы восстановить: «Импорт» → период «Весь файл» → выберите сохранённый CSV.</div>`;
+        b.style.display = 'block';
+        document.getElementById('bkNow').onclick = downloadCsv;
+        document.getElementById('bkLater').onclick = () => { localStorage.setItem('bp_snooze', Date.now() + 86400000); b.style.display = 'none'; };
+      } else b.style.display = 'none';
+    }
+
+    // ---------- Импорт данных (XLS / XLSX / CSV) ----------
+    // Ожидаемые столбцы: Дата и время; Систолическое; Диастолическое; Пульс; Заметка
+    function parseCSV(text) {
+      text = text.replace(/^\uFEFF/, '');
+      const first = text.split(/\r?\n/)[0] || '';
+      const delim = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+      const rows = []; let row = [], cell = '', q = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (q) {
+          if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+          else cell += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === delim) { row.push(cell); cell = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          row.push(cell); cell = ''; rows.push(row); row = [];
+        } else cell += ch;
+      }
+      if (cell || row.length) { row.push(cell); rows.push(row); }
+      return rows;
+    }
+
+    function parseDate(v) {
+      if (v instanceof Date) return isNaN(v) ? null : v.getTime();
+      if (typeof v === 'number') return v > 20000 ? Math.round((v - 25569) * 86400000) + new Date().getTimezoneOffset() * 60000 : null;
+      const s = String(v || '').trim();
+      let m = s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})[,\s]*(?:(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) {
+        const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+        return new Date(y, m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+      }
+      m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T\s]*(?:(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) return new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+      return null;
+    }
+
+    function loadSheetJS() {
+      return new Promise((res, rej) => {
+        if (window.XLSX) return res();
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        s.onload = res;
+        s.onerror = () => rej(new Error('Для чтения XLS/XLSX нужен интернет. Сохраните файл как CSV или подключитесь к сети.'));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function readRows(file) {
+      if (/\.(xls|xlsx)$/i.test(file.name)) {
+        await loadSheetJS();
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+        return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+      }
+      return parseCSV(await file.text());
+    }
+
+    // Определяем столбцы по заголовку (поддерживается и экспорт «Кардио Журнал», и наш формат)
+    function detectColumns(rows) {
+      const names = { sys: /систол|sys/i, dia: /диастол|dia/i, pulse: /пульс|pulse/i, note: /коммент|заметк|примеч|note/i, time: /^\s*время|^time/i, date: /^\s*дата\s*$|^date$/i, dt: /дата.*врем|date.*time/i };
+      for (let i = 0; i < Math.min(rows.length, 15); i++) {
+        const map = {};
+        (rows[i] || []).forEach((c, j) => {
+          const t = String(c == null ? '' : c);
+          for (const k of ['dt', 'sys', 'dia', 'pulse', 'note', 'time', 'date']) if (!(k in map) && names[k].test(t)) { map[k] = j; break; }
+        });
+        if ('sys' in map && 'dia' in map && 'pulse' in map && ('dt' in map || 'date' in map)) return { map, start: i + 1 };
+      }
+      return { map: { dt: 0, sys: 1, dia: 2, pulse: 3, note: 4 }, start: 0 };
+    }
+
+    // Время вида «8:56 AM», «7:06 PM», «19:06» или число-доля суток из Excel
+    function timeParts(v) {
+      if (v instanceof Date) return [v.getHours(), v.getMinutes(), v.getSeconds()];
+      if (typeof v === 'number') { const s = Math.round((v % 1) * 86400); return [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60]; }
+      const m = String(v || '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])?\.?[Mm]?\.?$/);
+      if (!m) return [0, 0, 0];
+      let h = +m[1];
+      if (m[4]) { const pm = /p/i.test(m[4]); if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
+      return [h, +m[2], +(m[3] || 0)];
+    }
+
+    function rowTs(r, map) {
+      if ('dt' in map) return parseDate(r[map.dt]);
+      const base = parseDate(r[map.date]);
+      if (base === null) return null;
+      const d = new Date(base), [h, mi, s] = 'time' in map ? timeParts(r[map.time]) : [0, 0, 0];
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, mi, s).getTime();
+    }
+
+    function importRows(rows) {
+      let added = 0, skipped = 0, dup = 0;
+      const { map, start } = detectColumns(rows);
+      const num = v => Number(String(v).replace(',', '.'));
+      const seen = new Set(records.map(r => `${r.ts}|${r.sys}|${r.dia}|${r.pulse}`));
+      // Период: берём последние N дней, считая от самой свежей записи в файле (0 = весь файл)
+      const days = +document.getElementById('importDays').value;
+      let latest = 0, old = 0;
+      rows.slice(start).forEach(r => { const t = r && r.length >= 4 ? rowTs(r, map) : null; if (t !== null && t > latest) latest = t; });
+      const cutoff = days ? latest - days * 86400000 : 0;
+      rows.slice(start).forEach(r => {
+        if (!r || r.length < 4) return;
+        const ts = rowTs(r, map);
+        const s = num(r[map.sys]), d = num(r[map.dia]), p = num(r[map.pulse]);
+        if (ts === null) { if (r.some(c => String(c).trim()) && !String(r[0]).startsWith('http')) skipped++; return; }
+        if (ts < cutoff) { old++; return; }
+        if (!s || !d || !p || s < 50 || s > 260 || d < 30 || d > 160 || p < 20 || p > 250 || s <= d) { skipped++; return; }
+        const key = `${ts}|${s}|${d}|${p}`;
+        if (seen.has(key)) { dup++; return; }
+        seen.add(key);
+        const n = 'note' in map ? r[map.note] : '';
+        records.push({ sys: s, dia: d, pulse: p, ts, note: String(n == null ? '' : n).trim() });
+        added++;
+      });
+      records.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+      save(); render();
+      alert(`Импорт завершён.\nДобавлено: ${added}\nВне выбранного периода: ${old}\nДубликатов пропущено: ${dup}\nСтрок с ошибками: ${skipped}`);
+    }
+
+    const importFile = document.getElementById('importFile');
+    document.getElementById('importBtn').onclick = () => importFile.click();
+    importFile.onchange = async () => {
+      const f = importFile.files[0];
+      importFile.value = '';
+      if (!f) return;
+      try { importRows(await readRows(f)); }
+      catch (e) { alert('Не удалось прочитать файл: ' + e.message); }
     };
 
     // Очистка всех записей
@@ -262,24 +591,32 @@
     function renderStats() {
       const box = document.getElementById('stats');
       if (!records.length) { box.innerHTML = ''; return; }
-      const avg = key => Math.round(records.reduce((a, r) => a + r[key], 0) / records.length);
-      box.innerHTML = `
-        <div class="stat s1"><b>${avg('sys')}/${avg('dia')}</b><span>среднее давление</span></div>
-        <div class="stat s2"><b>${avg('pulse')}</b><span>средний пульс</span></div>
-        <div class="stat s3"><b>${records.length}</b><span>измерений</span></div>`;
+      const l = records[records.length - 1];
+      const [lc, ll] = level(l.sys, l.dia);
+      const big = (cls, label, val) => `<div class="stat ${cls}"><span>${label}</span><b>${val}</b></div>`;
+      box.innerHTML =
+        big('s1', 'Верхнее (последнее)', l.sys) + big('s2', 'Нижнее (последнее)', l.dia) + big('s3', 'Пульс (последний)', l.pulse) +
+        `<div style="flex:1 1 100%; font-size:13px; color:#888; text-align:center">Последнее измерение: ${fmt(l)} — ${ll}. Всего измерений: ${records.length}</div>`;
     }
 
     function render() {
+      checkBackup();
       list.innerHTML = '';
       renderStats();
       drawChart();
-      drawDelta();
       if (!records.length) {
         list.innerHTML = '<div class="empty">Измерений пока нет — добавьте первое ✨</div>';
         return;
       }
-      // новые записи сверху
-      [...records].reverse().forEach((r, k) => {
+      // новые записи сверху (показываем последние 200, чтобы не тормозило при большом импорте)
+      const LIMIT = 200;
+      if (records.length > LIMIT) {
+        const more = document.createElement('div');
+        more.className = 'empty';
+        more.textContent = `Показаны последние ${LIMIT} из ${records.length} записей. Все данные учтены в статистике и в CSV.`;
+        list.appendChild(more);
+      }
+      [...records].reverse().slice(0, LIMIT).forEach((r, k) => {
         const index = records.length - 1 - k;
         const [cls, label] = level(r.sys, r.dia);
         const li = document.createElement('li');
