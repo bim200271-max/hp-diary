@@ -138,7 +138,11 @@
       <div class="stats" id="stats"></div>
       <div id="chartBox" style="display:none; margin-bottom:20px;">
         <div class="seg" id="periodSeg">
-          <button data-days="7">Неделя</button><button data-days="30">Месяц</button><button data-days="365">Год</button><button data-days="36500">Всё</button>
+          <button data-days="7">Неделя</button><button data-days="30">Месяц</button><button data-days="365">Год</button><button data-days="36500">Всё</button><button data-days="-1">Диапазон</button>
+        </div>
+        <div id="rangeRow" style="display:none; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+          с <input type="date" id="rngFrom" style="width:auto; flex:0 0 auto"> по <input type="date" id="rngTo" style="width:auto; flex:0 0 auto">
+          <span id="rngHint" style="font-size:13px; color:#e67e22"></span>
         </div>
         <canvas id="chart" width="700" height="300" style="width:100%; background:#faf9ff; border-radius:14px; border:2px solid #e0e0f0;"></canvas>
         <div style="font-size:13px; text-align:center; margin-top:6px;">
@@ -218,17 +222,42 @@
 
     // Записи за последние N дней (от самой свежей записи); минимум 2 точки для графика
     function periodData(days) {
+      if (days === -1) {
+        const a = rangeBounds(), d = records.filter(r => (r.ts || 0) >= a[0] && (r.ts || 0) <= a[1]);
+        return d.length >= 2 ? d : records.slice(-2);
+      }
       const last = records[records.length - 1].ts || 0;
       const d = records.filter(r => (r.ts || 0) >= last - days * 86400000);
       return d.length >= 2 ? d : records.slice(-2);
     }
 
-    // ---------- Период графика: неделя / месяц / год ----------
-    let chartDays = [7, 30, 365, 36500].includes(+localStorage.getItem('bp_days')) ? +localStorage.getItem('bp_days') : 30;
-    const periodShort = d => d === 7 ? '7 дн.' : d === 30 ? '30 дн.' : d === 365 ? '1 год' : 'всё время';
-    const periodName = d => d === 7 ? 'неделя' : d === 30 ? 'месяц' : d === 365 ? 'год' : 'всё-время';
+    // Свой диапазон дат (хранится в localStorage)
+    const rngFrom = document.getElementById('rngFrom'), rngTo = document.getElementById('rngTo');
+    const iso = ts => { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    (function initRange() {
+      const last = records.length ? records[records.length - 1].ts || Date.now() : Date.now();
+      rngFrom.value = localStorage.getItem('bp_from') || iso(last - 30 * 86400000);
+      rngTo.value = localStorage.getItem('bp_to') || iso(last);
+    })();
+    function rangeBounds() {
+      let a = new Date(rngFrom.value + 'T00:00:00').getTime(), b = new Date(rngTo.value + 'T23:59:59.999').getTime();
+      if (isNaN(a)) a = 0;
+      if (isNaN(b)) b = Date.now();
+      return a <= b ? [a, b] : [b, a];
+    }
+    function rangeChanged() {
+      localStorage.setItem('bp_from', rngFrom.value); localStorage.setItem('bp_to', rngTo.value);
+      render(); if (fsKind) paintFs();
+    }
+    rngFrom.onchange = rngTo.onchange = rangeChanged;
+
+    // ---------- Период графика: неделя / месяц / год / всё / диапазон ----------
+    let chartDays = [7, 30, 365, 36500, -1].includes(+localStorage.getItem('bp_days')) ? +localStorage.getItem('bp_days') : 30;
+    const periodShort = d => d === 7 ? '7 дн.' : d === 30 ? '30 дн.' : d === 365 ? '1 год' : d === -1 ? 'диапазон' : 'всё время';
+    const periodName = d => d === 7 ? 'неделя' : d === 30 ? 'месяц' : d === 365 ? 'год' : d === -1 ? 'диапазон' : 'всё-время';
     function syncSeg() {
       document.querySelectorAll('#periodSeg button').forEach(b => b.classList.toggle('on', +b.dataset.days === chartDays));
+      document.getElementById('rangeRow').style.display = chartDays === -1 ? 'flex' : 'none';
     }
     document.querySelectorAll('#periodSeg button').forEach(b => b.onclick = () => {
       chartDays = +b.dataset.days;
@@ -250,6 +279,10 @@
         card('#e74c3c', `Верхнее, среднее за ${periodShort(chartDays)} (${data.length} изм.)`, av('sys')) +
         card('#3498db', 'Нижнее, среднее', av('dia')) +
         card('#2ecc71', 'Пульс, среднее', av('pulse'));
+      if (chartDays === -1) {
+        const a = rangeBounds(), cnt = records.filter(r => (r.ts || 0) >= a[0] && (r.ts || 0) <= a[1]).length;
+        document.getElementById('rngHint').textContent = cnt < 2 ? 'В диапазоне меньше 2 измерений, показаны последние 2' : 'Измерений: ' + cnt;
+      }
       paintChart(document.getElementById('chart'), 1);
     }
 
@@ -277,7 +310,7 @@
       }
       // вертикальная сетка и подписи дат
       const n = Math.max(2, Math.min(24, Math.floor((W - padL) / (40 * k))));
-      const fmtD = chartDays >= 180 ? { month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit' };
+      const fmtD = (t1 - t0) >= 180 * 86400000 ? { month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit' };
       for (let t = 0; t < n; t++) {
         const f = t / (n - 1), xp = padL + f * (W - padL - padR);
         g.strokeStyle = dark ? '#303147' : '#e8e8f0'; g.lineWidth = 0.6 * Math.max(1, k * .8);
