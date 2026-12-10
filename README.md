@@ -2,6 +2,10 @@
 
 [Русский](#русский) · [English](#english)
 
+<p align="center"><img src="screenshots/app-dark.png" width="300" alt="Dark theme"> <img src="screenshots/app-light.png" width="300" alt="Light theme"></p>
+
+*Screenshots use fictional demo data.*
+
 ## Русский
 
 Простое веб-приложение (PWA) для учёта артериального давления и пульса. Работает в браузере на компьютере и телефоне, устанавливается как обычное приложение и не требует регистрации и сервера.

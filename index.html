@@ -99,12 +99,19 @@
       .content { padding: 16px; }
       .form { gap: 10px; }
       .field, .field[style] { flex: 1 1 100% !important; min-width: 0 !important; }
+      /* компактно: давление, пульс и т.п. три поля в один ряд */
+      .form .field:nth-child(-n+3) { flex: 1 1 28% !important; }
+      .form .field label { font-size: 12px; margin-bottom: 4px; }
+      .form .field:nth-child(-n+3) input { padding: 10px 6px; text-align: center; }
       input, .field input[style] { font-size: 16px !important; padding: 12px; }
       #addBtn { width: 100%; padding: 16px; font-size: 18px; }
       .stats { gap: 8px; }
       .stat { min-width: 90px; padding: 10px 6px; }
       .stat b { font-size: 20px; }
-      #csvBtn, #importBtn, #clearBtn, #importDays, #printBtn, #pdfOrient { flex: 1 1 100%; }
+      #csvBtn, #importBtn, #clearBtn, #importDays, #printBtn, #pdfOrient { flex: 1 1 100%; padding-top: 11px; padding-bottom: 11px; }
+      #csvBtn, #importBtn { flex: 1 1 44%; font-size: 14px; padding-left: 8px; padding-right: 8px; }
+      #printBtn { flex: 1 1 55%; font-size: 14px; }
+      #pdfOrient { flex: 1 1 35%; }
       li { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
       .bp { font-size: 22px; }
       li .info { flex: 1 1 100% !important; text-align: left !important; }
