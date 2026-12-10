@@ -309,14 +309,15 @@
         if (v % 20 === 0) { g.fillStyle = light ? '#333' : '#999'; g.fillText(v, 6 * k, y(v) + 4 * k); }
       }
       // вертикальная сетка и подписи дат
-      const n = Math.max(2, Math.min(24, Math.floor((W - padL) / (40 * k))));
+      let n = Math.max(3, Math.min(25, Math.floor((W - padL) / (40 * k))));
+      if (n % 2 === 0) n--;   // нечётное число линий: подписи на чётных, крайние всегда подписаны
       const fmtD = (t1 - t0) >= 180 * 86400000 ? { month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit' };
       for (let t = 0; t < n; t++) {
         const f = t / (n - 1), xp = padL + f * (W - padL - padR);
         g.strokeStyle = dark ? '#303147' : '#e8e8f0'; g.lineWidth = 0.6 * Math.max(1, k * .8);
         g.beginPath(); g.moveTo(xp, padT); g.lineTo(xp, H - padB); g.stroke();
         const ts = timed ? t0 + f * (t1 - t0) : data[Math.round(f * (data.length - 1))].ts;
-        if (ts) {
+        if (ts && t % 2 === 0) {
           g.fillStyle = light ? '#333' : '#999';
           g.textAlign = t === 0 ? 'left' : t === n - 1 ? 'right' : 'center';
           g.fillText(new Date(ts).toLocaleDateString('ru-RU', fmtD), xp, H - 8 * k);
