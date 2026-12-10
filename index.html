@@ -651,8 +651,17 @@
           <button class="edit" title="Изменить заметку" style="background:linear-gradient(90deg,#667eea,#764ba2);padding:10px 14px">✏</button>
           <button class="del">✖</button>`;
         li.querySelector('.edit').onclick = () => {
-          const t = prompt('Заметка к записи:', r.note || '');
-          if (t !== null) { r.note = t.trim(); save(); render(); }
+          // правка заметки прямо в строке: Enter или выход из поля — сохранить, Esc — отмена
+          const cell = li.querySelectorAll('.info')[1];
+          if (cell.querySelector('input')) return;
+          const inp = document.createElement('input');
+          inp.type = 'text'; inp.value = r.note || ''; inp.placeholder = 'Заметка';
+          inp.style.cssText = 'width:100%; padding:8px; font-size:14px; text-align:left';
+          cell.textContent = ''; cell.appendChild(inp); inp.focus();
+          let done = false;
+          const finish = ok => { if (done) return; done = true; if (ok) { r.note = inp.value.trim(); save(); } render(); };
+          inp.onkeydown = e => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+          inp.onblur = () => finish(true);
         };
         li.querySelector('.del').onclick = () => { records.splice(index, 1); save(); render(); };
         list.appendChild(li);
