@@ -309,8 +309,10 @@
         if (v % 20 === 0) { g.fillStyle = light ? '#333' : '#999'; g.fillText(v, 6 * k, y(v) + 4 * k); }
       }
       // вертикальная сетка и подписи дат
-      let n = Math.max(3, Math.min(25, Math.floor((W - padL) / (40 * k))));
-      if (n % 2 === 0) n--;   // нечётное число линий: подписи на чётных, крайние всегда подписаны
+      // L подписей дат (не чаще, чем раз в сутки и не теснее 80 px), линий сетки 2L-1: подписи на чётных, крайние всегда подписаны
+      const spanDays = timed ? Math.floor((t1 - t0) / 86400000) : 99;
+      const L = Math.max(2, Math.min(13, spanDays, Math.floor((W - padL) / (80 * k))));
+      const n = 2 * L - 1;
       const fmtD = (t1 - t0) >= 180 * 86400000 ? { month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit' };
       for (let t = 0; t < n; t++) {
         const f = t / (n - 1), xp = padL + f * (W - padL - padR);
@@ -682,7 +684,7 @@
           <div class="pulse">💓 ${r.pulse}</div>
           <div class="info" style="flex:0 0 150px"><div>${label}</div>${fmt(r)}</div>
           <div class="info" style="flex:1; text-align:right; color:#764ba2; font-style:italic; font-size:14px">${r.note ? '📝 ' + esc(r.note) : ''}</div>
-          <button class="edit" title="Изменить заметку" style="background:linear-gradient(90deg,#667eea,#764ba2);padding:10px 14px">✏</button>
+          <button class="edit" title="Изменить заметку" style="background:linear-gradient(90deg,#667eea,#764ba2);padding:10px 14px"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff" style="vertical-align:middle"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
           <button class="del">✖</button>`;
         li.querySelector('.edit').onclick = () => {
           // правка заметки прямо в строке: Enter или выход из поля — сохранить, Esc — отмена
