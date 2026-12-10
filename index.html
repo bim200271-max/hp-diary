@@ -267,8 +267,8 @@
       const x = i => padL + frac(i) * (W - padL - padR);
       const y = v => H - padB - (v - min) / (max - min) * (H - padT - padB);
       g.font = 12 * k + 'px Arial';
-      // мелкая сетка: линия каждые 10 мм рт. ст., подпись каждые 20, плотнее каждые 40
-      for (let v = min; v <= max; v += 10) {
+      // мелкая сетка: линия каждые 5 мм рт. ст., подпись каждые 20, плотнее каждые 40
+      for (let v = min; v <= max; v += 5) {
         const major = v % 40 === 0;
         g.strokeStyle = dark ? (major ? '#4a4b66' : '#303147') : (major ? '#c4c4d2' : '#e8e8f0');
         g.lineWidth = (major ? 1 : 0.6) * Math.max(1, k * .8);
@@ -276,7 +276,7 @@
         if (v % 20 === 0) { g.fillStyle = light ? '#333' : '#999'; g.fillText(v, 6 * k, y(v) + 4 * k); }
       }
       // вертикальная сетка и подписи дат
-      const n = Math.max(2, Math.min(12, Math.floor((W - padL) / (80 * k))));
+      const n = Math.max(2, Math.min(24, Math.floor((W - padL) / (40 * k))));
       const fmtD = chartDays >= 180 ? { month: '2-digit', year: '2-digit' } : { day: '2-digit', month: '2-digit' };
       for (let t = 0; t < n; t++) {
         const f = t / (n - 1), xp = padL + f * (W - padL - padR);
@@ -304,8 +304,20 @@
     // ---------- График на весь экран ----------
     const fs = document.getElementById('fs'), fsCanvas = document.getElementById('fsCanvas');
     let fsKind = null;
+    // Альбомный режим: если экран вертикальный — поворачиваем слой на 90°
+    function layoutFs() {
+      const s = fs.style, portrait = innerHeight > innerWidth;
+      if (portrait) {
+        s.inset = 'auto'; s.top = '0'; s.left = '0';
+        s.width = innerHeight + 'px'; s.height = innerWidth + 'px';
+        s.transformOrigin = 'top left'; s.transform = 'rotate(90deg) translateY(-100%)';
+      } else {
+        s.inset = '0'; s.width = ''; s.height = ''; s.transform = ''; s.transformOrigin = '';
+      }
+    }
     function paintFs() {
       if (!fsKind) return;
+      layoutFs();
       fsCanvas.width = fs.clientWidth - 24;
       fsCanvas.height = fs.clientHeight - 120;
       paintChart(fsCanvas, Math.max(1, Math.min(2, fsCanvas.width / 600)));
@@ -317,8 +329,18 @@
         '<span style="color:#e74c3c">● Верхнее</span> &nbsp; <span style="color:#3498db">● Нижнее</span> &nbsp; <span style="color:#2ecc71">● Пульс</span>';
       fs.style.display = 'flex';
       paintFs();
+      // на телефонах: настоящий полноэкранный режим + блокировка альбомной ориентации
+      try {
+        const r = (fs.requestFullscreen ? fs.requestFullscreen() : Promise.reject());
+        Promise.resolve(r).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+      } catch (e) {}
     }
-    function closeFs() { fsKind = null; fs.style.display = 'none'; }
+    function closeFs() {
+      fsKind = null; fs.style.display = 'none';
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsKind) closeFs(); });
     document.getElementById('chart').onclick = openFs;
     document.getElementById('fsClose').onclick = closeFs;
     fsCanvas.onclick = closeFs;
