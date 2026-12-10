@@ -254,7 +254,7 @@
     }
 
     // Рисование графика на заданном canvas; k — масштаб, light — светлая палитра (для печати)
-    function paintChart(c, k, light) {
+    function paintChart(c, k, light, thin) {
       const g = c.getContext('2d'), dark = !light && document.body.classList.contains('dark');
       const W = c.width, H = c.height, padL = 40 * k, padR = 18 * k, padT = 15 * k, padB = 28 * k;
       g.clearRect(0, 0, W, H);
@@ -290,8 +290,8 @@
         }
       }
       g.textAlign = 'start';
-      const lw = (data.length > 120 ? 1.5 : 3) * k;
-      const rad = data.length > 200 ? 0 : (data.length > 60 ? 2 : 4) * k;
+      const lw = (data.length > 120 ? 1.5 : 3) * k * (thin ? 0.5 : 1);
+      const rad = data.length > 200 ? 0 : (data.length > 60 ? 2 : 4) * k * (thin ? 0.6 : 1);
       [['sys', '#e74c3c'], ['dia', '#3498db'], ['pulse', '#2ecc71']].forEach(([key, color]) => {
         g.strokeStyle = color; g.fillStyle = color; g.lineWidth = lw; g.lineJoin = 'round';
         g.beginPath();
@@ -320,7 +320,7 @@
       layoutFs();
       fsCanvas.width = fs.clientWidth - 24;
       fsCanvas.height = fs.clientHeight - 120;
-      paintChart(fsCanvas, Math.max(1, Math.min(2, fsCanvas.width / 600)));
+      paintChart(fsCanvas, Math.max(1, Math.min(2, fsCanvas.width / 600)), false, true);
     }
     function openFs() {
       fsKind = 'chart';
